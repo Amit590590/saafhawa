@@ -123,6 +123,26 @@ function createApiRouter({ services, gemini, aiLimiter }) {
         models = [String(e.message).slice(0, 200)];
       }
     }
+    if (req.query.m === '2') {
+      const { GoogleGenAI } = require('@google/genai');
+      const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, httpOptions: { apiVersion: 'v1beta', retryOptions: { attempts: 1 } } });
+      const names = ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.6-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+      models = await Promise.all(
+        names.map(async (model) => {
+          const t0 = Date.now();
+          try {
+            const r = await ai.models.generateContent({
+              model,
+              contents: 'Reply with JSON {"ok":true}',
+              config: { responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: { ok: { type: 'BOOLEAN' } } }, abortSignal: AbortSignal.timeout(15000) },
+            });
+            return `${model}: OK ${Date.now() - t0}ms ${String(r.text).slice(0, 30)}`;
+          } catch (e) {
+            return `${model}: ERR ${Date.now() - t0}ms ${String(e.message).slice(0, 90)}`;
+          }
+        }),
+      );
+    }
     res.json({ ok: true, ai: gemini.available, model: gemini.model, dbg: globalThis.__lastAiError, models });
   });
   router.get('/air', airHandler(deps));

@@ -55,6 +55,7 @@ function createServices({ air, gemini, logger }) {
       return result;
     } catch (err) {
       logger.warn(`[${tag}]`, err instanceof Error ? err.message : String(err));
+      globalThis.__lastAiError = String(err && err.message).slice(0, 400);
       return null;
     }
   }

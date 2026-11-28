@@ -112,7 +112,7 @@ function createApiRouter({ services, gemini, aiLimiter }) {
   const deps = { services, gemini };
   const router = express.Router();
   router.get('/health', (req, res) => {
-    res.json({ ok: true, ai: gemini.available, model: gemini.model });
+    res.json({ ok: true, ai: gemini.available, model: gemini.model, dbg: globalThis.__lastAiError });
   });
   router.get('/air', airHandler(deps));
   router.post('/plan', aiLimiter, planHandler(deps));

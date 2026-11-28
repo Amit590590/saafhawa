@@ -68,7 +68,8 @@ test('validateChat trims message and limits history', () => {
   assert.ok(r.value.history.length <= 6);
   assert.ok(r.value.history.every((t) => t.role !== 'system'));
   assert.equal(validateChat({ message: '   ' }).ok, false);
-  assert.equal(validateChat({ message: 'x'.repeat(2000) }).value.message.length, 500);
+  assert.equal(validateChat({ message: 'x'.repeat(900) }).value.message.length, 500);
+  assert.deepEqual(validateChat({ message: 'x'.repeat(2000) }).errors, ['message is too long']);
 });
 
 test('validateLang only allows en/hi', () => {

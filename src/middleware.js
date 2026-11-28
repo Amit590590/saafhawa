@@ -4,7 +4,7 @@
 const { default: helmet } = require('helmet');
 const { rateLimit } = require('express-rate-limit');
 const { CSP_DIRECTIVES, PERMISSIONS_POLICY, MESSAGES } = require('./config');
-const { sendError } = require('./errors');
+const { AppError, sendError } = require('./errors');
 
 /** @typedef {import('express').RequestHandler} RequestHandler */
 /** @typedef {import('express').ErrorRequestHandler} ErrorRequestHandler */
@@ -54,18 +54,25 @@ const apiNotFound = (req, res) => {
   sendError(res, 404, MESSAGES.notFound);
 };
 
+/** body-parser error types mapped to a status and a client-safe message. */
+const BODY_ERRORS = Object.freeze({
+  'entity.parse.failed': { status: 400, message: MESSAGES.invalidJson },
+  'entity.too.large': { status: 413, message: MESSAGES.bodyTooLarge },
+});
+
 /**
- * Final error handler: maps body-parser errors to 400/413 and never leaks stack traces.
+ * Final error handler: maps body-parser errors and AppErrors to their status with a client-safe
+ * message, and never leaks stack traces or internal messages.
  * @param {Pick<Console, 'error'>} logger
  * @returns {ErrorRequestHandler}
  */
 function errorHandler(logger) {
   // Express recognises error middleware by its 4-argument signature.
-  // eslint-disable-next-line no-unused-vars
-  return (err, req, res, next) => {
-    if (err.type === 'entity.parse.failed') return sendError(res, 400, MESSAGES.invalidJson);
-    if (err.type === 'entity.too.large') return sendError(res, 413, MESSAGES.bodyTooLarge);
-    logger.error('[error]', err.message);
+  return (err, req, res, _next) => {
+    const bodyError = BODY_ERRORS[/** @type {keyof typeof BODY_ERRORS} */ (err?.type)];
+    if (bodyError) return sendError(res, bodyError.status, bodyError.message);
+    if (err instanceof AppError && err.publicMessage) return sendError(res, err.status, err.publicMessage);
+    logger.error('[error]', err?.message);
     return sendError(res, 500, MESSAGES.internal);
   };
 }

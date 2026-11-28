@@ -110,6 +110,28 @@ function nextHourLabel(isoLocal) {
 }
 
 /**
+ * One forecast hour from Open-Meteo's parallel hourly arrays, or null when AQI is missing.
+ * @param {{time: string[], us_aqi?: (number|null)[], pm2_5?: (number|null)[], pm10?: (number|null)[]}} hourly
+ * @param {number} i
+ * @returns {{time: string, hour: number, usAqi: number, pm25: number|null, pm10: number|null, band: string} | null}
+ */
+function forecastHour(hourly, i) {
+  const aqi = hourly.us_aqi?.[i];
+  if (!isNum(aqi)) return null;
+  const time = hourly.time[i];
+  const pm25 = hourly.pm2_5?.[i];
+  const pm10 = hourly.pm10?.[i];
+  return {
+    time,
+    hour: hourOf(time),
+    usAqi: Math.round(aqi),
+    pm25: isNum(pm25) ? round1(pm25) : null,
+    pm10: isNum(pm10) ? round1(pm10) : null,
+    band: /** @type {{key: string}} */ (usAqiBand(aqi)).key,
+  };
+}
+
+/**
  * Turn Open-Meteo hourly arrays into the next `count` hours starting at `fromTime`.
  * Entries with a missing AQI value are dropped.
  * @param {{time?: string[], us_aqi?: (number|null)[], pm2_5?: (number|null)[], pm10?: (number|null)[]} | null | undefined} hourly
@@ -119,25 +141,16 @@ function nextHourLabel(isoLocal) {
  */
 function sliceForecast(hourly, fromTime, count = 24) {
   if (!hourly || !Array.isArray(hourly.time)) return [];
-  const times = hourly.time;
-  let start = times.findIndex((t) => t >= String(fromTime || '').slice(0, 13));
-  if (start < 0) start = 0;
-  const out = [];
-  for (let i = start; i < times.length && out.length < count; i += 1) {
-    const aqi = hourly.us_aqi?.[i];
-    if (!isNum(aqi)) continue;
-    const pm25 = hourly.pm2_5?.[i];
-    const pm10 = hourly.pm10?.[i];
-    out.push({
-      time: times[i],
-      hour: hourOf(times[i]),
-      usAqi: Math.round(aqi),
-      pm25: isNum(pm25) ? round1(pm25) : null,
-      pm10: isNum(pm10) ? round1(pm10) : null,
-      band: /** @type {{key: string}} */ (usAqiBand(aqi)).key,
-    });
-  }
-  return out;
+  const series = { ...hourly, time: hourly.time };
+  const start = Math.max(
+    0,
+    series.time.findIndex((t) => t >= String(fromTime || '').slice(0, 13)),
+  );
+  return series.time
+    .map((_, i) => forecastHour(series, i))
+    .slice(start)
+    .filter((h) => h !== null)
+    .slice(0, count);
 }
 
 /**
@@ -152,6 +165,49 @@ function sliceForecast(hourly, fromTime, count = 24) {
  */
 
 /**
+ * Mean of numbers, or null when any value is missing.
+ * @param {(number | null)[]} values
+ * @returns {number | null}
+ */
+function meanOrNull(values) {
+  if (!values.every(isNum)) return null;
+  return /** @type {number[]} */ (values).reduce((s, v) => s + v, 0) / values.length;
+}
+
+/**
+ * Summarise one contiguous slice of forecast hours as a window.
+ * @param {ReturnType<typeof sliceForecast>} slice
+ * @param {{startHour: number, endHour: number, today: string}} opts
+ * @returns {AqiWindow}
+ */
+function toWindow(slice, { startHour, endHour, today }) {
+  const first = slice[0];
+  const last = slice[slice.length - 1];
+  const avgPm = meanOrNull(slice.map((h) => h.pm25));
+  return {
+    start: first.time,
+    end: last.time,
+    label: `${first.time.slice(11, 16)}–${nextHourLabel(last.time)}`,
+    avgAqi: Math.round(/** @type {number} */ (meanOrNull(slice.map((h) => h.usAqi)))),
+    avgPm25: avgPm === null ? null : round1(avgPm),
+    waking: slice.every((h) => h.hour >= startHour && h.hour < endHour),
+    tomorrow: first.time.slice(0, 10) !== today,
+  };
+}
+
+/**
+ * Lowest- and highest-AQI windows in a pool (first one wins ties).
+ * @param {AqiWindow[]} pool non-empty
+ * @returns {{best: AqiWindow, worst: AqiWindow}}
+ */
+function extremes(pool) {
+  return pool.reduce(
+    (acc, x) => ({ best: x.avgAqi < acc.best.avgAqi ? x : acc.best, worst: x.avgAqi > acc.worst.avgAqi ? x : acc.worst }),
+    { best: pool[0], worst: pool[0] },
+  );
+}
+
+/**
  * Find the cleanest and dirtiest contiguous windows (default 2h) during waking hours.
  * Falls back to all hours when no waking-hour window exists.
  * @param {ReturnType<typeof sliceForecast>} hours
@@ -161,33 +217,10 @@ function sliceForecast(hourly, fromTime, count = 24) {
 function bestWorstWindows(hours, { size = WINDOW_HOURS, startHour = WAKING_HOURS.start, endHour = WAKING_HOURS.end } = {}) {
   if (!Array.isArray(hours) || hours.length === 0) return { best: null, worst: null };
   const w = Math.max(1, Math.min(size, hours.length));
-  /** @type {AqiWindow[]} */
-  const windows = [];
-  for (let i = 0; i + w <= hours.length; i += 1) {
-    const slice = hours.slice(i, i + w);
-    const avg = slice.reduce((s, h) => s + h.usAqi, 0) / w;
-    const avgPm = slice.every((h) => isNum(h.pm25)) ? slice.reduce((s, h) => s + /** @type {number} */ (h.pm25), 0) / w : null;
-    const waking = slice.every((h) => h.hour >= startHour && h.hour < endHour);
-    windows.push({
-      start: slice[0].time,
-      end: slice[w - 1].time,
-      label: `${slice[0].time.slice(11, 16)}–${nextHourLabel(slice[w - 1].time)}`,
-      avgAqi: Math.round(avg),
-      avgPm25: avgPm === null ? null : round1(avgPm),
-      waking,
-      tomorrow: false,
-    });
-  }
-  const today = hours[0].time.slice(0, 10);
-  for (const x of windows) x.tomorrow = x.start.slice(0, 10) !== today;
-  const pool = windows.some((x) => x.waking) ? windows.filter((x) => x.waking) : windows;
-  let best = pool[0];
-  let worst = pool[0];
-  for (const x of pool) {
-    if (x.avgAqi < best.avgAqi) best = x;
-    if (x.avgAqi > worst.avgAqi) worst = x;
-  }
-  return { best, worst };
+  const opts = { startHour, endHour, today: hours[0].time.slice(0, 10) };
+  const windows = hours.slice(0, hours.length - w + 1).map((_, i) => toWindow(hours.slice(i, i + w), opts));
+  const waking = windows.filter((x) => x.waking);
+  return extremes(waking.length ? waking : windows);
 }
 
 module.exports = { US_BANDS, NAQI_PM25, usAqiBand, naqiFromPm25, sliceForecast, bestWorstWindows, hourOf };

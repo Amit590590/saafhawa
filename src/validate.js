@@ -131,6 +131,35 @@ function validateLang(value) {
 }
 
 /**
+ * Validate a coordinates location; the optional label must look like a place name.
+ * @param {number | null} lat parsed latitude (NaN when invalid, null when blank)
+ * @param {number | null} lon parsed longitude
+ * @param {unknown} rawLabel
+ * @returns {Result<{lat: number, lon: number, label: string}>}
+ */
+function validateCoords(lat, lon, rawLabel) {
+  if (lat === null || lon === null || Number.isNaN(lat) || Number.isNaN(lon)) {
+    return { ok: false, errors: ['lat/lon must be valid coordinates'] };
+  }
+  const label = cleanText(rawLabel, LIMITS.label);
+  return { ok: true, value: { lat, lon, label: CITY_RE.test(label) ? label : '' } };
+}
+
+/**
+ * Validate a city name. The raw value (not a stripped copy) is checked, so markup or payloads
+ * are rejected rather than silently "fixed".
+ * @param {unknown} raw
+ * @returns {Result<{city: string}>}
+ */
+function validateCity(raw) {
+  const city = typeof raw === 'string' ? raw.normalize('NFC').replace(/\s+/g, ' ').trim() : '';
+  if (!city) return { ok: false, errors: ['city is required'] };
+  if (city.length > LIMITS.city) return { ok: false, errors: ['city is too long'] };
+  if (!CITY_RE.test(city)) return { ok: false, errors: ['city contains unsupported characters'] };
+  return { ok: true, value: { city } };
+}
+
+/**
  * Accepts { city } or { lat, lon[, label] }.
  * @param {unknown} input
  * @returns {Result<{city: string} | {lat: number, lon: number, label: string}>}
@@ -139,19 +168,8 @@ function validateLocation(input) {
   const src = asObject(input);
   const lat = toNum(src.lat, -90, 90);
   const lon = toNum(src.lon, -180, 180);
-  if (lat !== null || lon !== null) {
-    if (Number.isNaN(lat) || Number.isNaN(lon) || lat === null || lon === null) {
-      return { ok: false, errors: ['lat/lon must be valid coordinates'] };
-    }
-    const label = cleanText(src.label, LIMITS.label);
-    return { ok: true, value: { lat, lon, label: label && CITY_RE.test(label) ? label : '' } };
-  }
-  // Validate the raw value (not a stripped copy) so markup or payloads are rejected, not silently "fixed".
-  const city = typeof src.city === 'string' ? src.city.normalize('NFC').replace(/\s+/g, ' ').trim() : '';
-  if (!city) return { ok: false, errors: ['city is required'] };
-  if (city.length > LIMITS.city) return { ok: false, errors: ['city is too long'] };
-  if (!CITY_RE.test(city)) return { ok: false, errors: ['city contains unsupported characters'] };
-  return { ok: true, value: { city } };
+  if (lat !== null || lon !== null) return validateCoords(lat, lon, src.label);
+  return validateCity(src.city);
 }
 
 /**
@@ -191,22 +209,32 @@ function validateProfile(input) {
 }
 
 /**
+ * Keep the most recent valid chat turns, cleaned and length-capped.
+ * @param {unknown} raw
+ * @returns {{role: 'user' | 'assistant', text: string}[]}
+ */
+function cleanHistory(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .slice(-LIMITS.historyTurns)
+    .filter((turn) => turn && (turn.role === 'user' || turn.role === 'assistant'))
+    .map((turn) => ({ role: turn.role, text: cleanText(turn.text, LIMITS.historyText) }))
+    .filter((turn) => turn.text);
+}
+
+/**
  * Chat follow-up: message + short history of prior turns.
  * @param {unknown} input
  * @returns {Result<{message: string, history: {role: 'user' | 'assistant', text: string}[]}>}
  */
 function validateChat(input) {
   const src = asObject(input);
+  if (typeof src.message === 'string' && src.message.length > LIMITS.message * 2) {
+    return { ok: false, errors: ['message is too long'] };
+  }
   const message = cleanText(src.message, LIMITS.message);
   if (!message) return { ok: false, errors: ['message is required'] };
-  const history = Array.isArray(src.history)
-    ? src.history
-        .slice(-LIMITS.historyTurns)
-        .filter((t) => t && (t.role === 'user' || t.role === 'assistant'))
-        .map((t) => ({ role: t.role, text: cleanText(t.text, LIMITS.historyText) }))
-        .filter((t) => t.text)
-    : [];
-  return { ok: true, value: { message, history } };
+  return { ok: true, value: { message, history: cleanHistory(src.history) } };
 }
 
 /**

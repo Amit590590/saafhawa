@@ -18,6 +18,26 @@ module.exports = [
       'no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
       'object-shorthand': 'error',
       'prefer-template': 'error',
+      // Maintainability budget: small, shallow, single-purpose functions.
+      complexity: ['error', 10],
+      'max-depth': ['error', 3],
+      'max-params': ['error', 5],
+      'max-nested-callbacks': ['error', 3],
+      'max-lines-per-function': ['error', { max: 40, skipBlankLines: true, skipComments: true }],
+      'no-else-return': 'error',
+      'no-param-reassign': 'error',
+      'no-shadow': 'error',
+      'no-nested-ternary': 'error',
+      'consistent-return': 'error',
+      'default-param-last': 'error',
+      'prefer-arrow-callback': 'error',
+      'no-implicit-coercion': 'error',
+      'no-useless-return': 'error',
+      'no-return-await': 'off',
+      'require-await': 'error',
+      'no-throw-literal': 'error',
+      'prefer-promise-reject-errors': 'error',
+      'no-warning-comments': ['error', { terms: ['todo', 'fixme', 'xxx', 'hack'] }],
     },
   },
   {
@@ -30,6 +50,11 @@ module.exports = [
       globals: { ...globals.node },
     },
     rules: { strict: ['error', 'global'] },
+  },
+  {
+    // Tests: long table-driven test bodies and nested callbacks are expected.
+    files: ['test/**/*.js'],
+    rules: { 'max-lines-per-function': 'off', 'max-nested-callbacks': 'off', 'require-await': 'off' },
   },
   {
     // Deliberate operator log on startup.

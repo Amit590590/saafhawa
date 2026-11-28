@@ -2,18 +2,29 @@
 'use strict';
 
 /**
- * One error hierarchy for the whole server. Every expected failure is an AppError carrying
- * an HTTP status; anything else is treated as an unexpected 500 by the error middleware.
+ * One error hierarchy for the whole server. Every expected failure is an AppError carrying an
+ * HTTP status and, optionally, a client-safe message. Anything else is an unexpected 500.
  */
 class AppError extends Error {
   /**
    * @param {string} message internal message (logged, never sent to clients verbatim)
    * @param {number} [status=500] HTTP status that best describes the failure
+   * @param {string} [publicMessage] client-safe message; omitted means "use a generic one"
    */
-  constructor(message, status = 500) {
+  constructor(message, status = 500, publicMessage = undefined) {
     super(message);
     this.name = this.constructor.name;
     this.status = status;
+    this.publicMessage = publicMessage;
+  }
+}
+
+/** The client sent input that failed validation (always safe to echo: we wrote the messages). */
+class ValidationError extends AppError {
+  /** @param {string[]} errors */
+  constructor(errors) {
+    const message = errors.join('; ');
+    super(message, 400, message);
   }
 }
 
@@ -47,4 +58,16 @@ function sendError(res, status, message) {
   return res.status(status).json({ error: message });
 }
 
-module.exports = { AppError, UpstreamError, GeminiError, sendError };
+/**
+ * Unwrap a validation Result: return its value or throw a ValidationError.
+ * @template T
+ * @param {{ok: boolean, value?: T, errors?: string[]}} result
+ * @returns {T}
+ * @throws {ValidationError}
+ */
+function requireValid(result) {
+  if (!result.ok) throw new ValidationError(result.errors || []);
+  return /** @type {T} */ (result.value);
+}
+
+module.exports = { AppError, ValidationError, UpstreamError, GeminiError, sendError, requireValid };

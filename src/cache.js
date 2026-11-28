@@ -61,9 +61,9 @@ class TTLCache {
    * @param {() => Promise<V>} loader
    * @returns {Promise<V>}
    */
-  async getOrLoad(key, loader) {
+  getOrLoad(key, loader) {
     const cached = this.get(key);
-    if (cached !== undefined) return cached;
+    if (cached !== undefined) return Promise.resolve(cached);
     const pending = this.inflight.get(key);
     if (pending) return pending;
     const p = (async () => {

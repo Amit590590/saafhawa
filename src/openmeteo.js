@@ -95,6 +95,39 @@ function buildReport(place, data) {
 }
 
 /**
+ * Place for a coordinates-only location (no reverse geocoding: the label is the user's own).
+ * @param {{lat?: number, lon?: number, label?: string}} location
+ * @returns {Place}
+ */
+function coordinatePlace(location) {
+  return {
+    name: location.label || DEFAULT_PLACE_NAME,
+    admin1: '',
+    country: '',
+    countryCode: '',
+    lat: /** @type {number} */ (location.lat),
+    lon: /** @type {number} */ (location.lon),
+  };
+}
+
+/**
+ * Query string for the air-quality API at rounded coordinates.
+ * @param {number} lat
+ * @param {number} lon
+ * @returns {URLSearchParams}
+ */
+function airParams(lat, lon) {
+  return new URLSearchParams({
+    latitude: String(lat),
+    longitude: String(lon),
+    current: OPEN_METEO.currentFields,
+    hourly: OPEN_METEO.hourlyFields,
+    timezone: 'auto',
+    forecast_days: OPEN_METEO.forecastDays,
+  });
+}
+
+/**
  * Open-Meteo client: geocoding + air quality, cached in memory.
  * AQI is cached for 10 min (Open-Meteo updates hourly), geocoding for 24 h.
  * @param {object} [opts]
@@ -107,14 +140,15 @@ function createAirClient({ fetchImpl = fetch, ttlMs = OPEN_METEO.airTtlMs, timeo
   const geoCache = new TTLCache({ ttlMs: OPEN_METEO.geoTtlMs, maxEntries: OPEN_METEO.geoMaxEntries });
 
   /**
-   * Resolve a city name to coordinates.
+   * Resolve a city name to coordinates, with the place name in the requested language.
    * @param {string} city
+   * @param {string} [lang='en'] ISO language for the returned name (e.g. 'hi' gives Devanagari)
    * @returns {Promise<Place>}
    * @throws {UpstreamError} 404 when the city is unknown
    */
-  async function geocode(city) {
-    return geoCache.getOrLoad(city.toLowerCase(), async () => {
-      const query = new URLSearchParams({ name: city, count: '1', language: 'en', format: 'json' });
+  function geocode(city, lang = 'en') {
+    return geoCache.getOrLoad(`${lang}:${city.toLowerCase()}`, async () => {
+      const query = new URLSearchParams({ name: city, count: '1', language: lang, format: 'json' });
       const data = await fetchJson(fetchImpl, `${GEO_URL}?${query}`, timeoutMs);
       const first = Array.isArray(data?.results) ? data.results[0] : null;
       if (!first) throw new UpstreamError('City not found', 404);
@@ -123,24 +157,16 @@ function createAirClient({ fetchImpl = fetch, ttlMs = OPEN_METEO.airTtlMs, timeo
   }
 
   /**
-   * Fetch current + hourly air quality for coordinates.
+   * Fetch current + hourly air quality for coordinates (rounded to ~1 km for caching).
    * @param {number} lat
    * @param {number} lon
    * @returns {Promise<any>} raw Open-Meteo payload
    */
-  async function airQuality(lat, lon) {
+  function airQuality(lat, lon) {
     const la = round2(lat);
     const lo = round2(lon);
     return airCache.getOrLoad(`${la},${lo}`, async () => {
-      const params = new URLSearchParams({
-        latitude: String(la),
-        longitude: String(lo),
-        current: OPEN_METEO.currentFields,
-        hourly: OPEN_METEO.hourlyFields,
-        timezone: 'auto',
-        forecast_days: OPEN_METEO.forecastDays,
-      });
-      const data = await fetchJson(fetchImpl, `${AIR_URL}?${params}`, timeoutMs);
+      const data = await fetchJson(fetchImpl, `${AIR_URL}?${airParams(la, lo)}`, timeoutMs);
       if (!data?.current || !data?.hourly) throw new UpstreamError('Malformed air quality response');
       return data;
     });
@@ -149,24 +175,15 @@ function createAirClient({ fetchImpl = fetch, ttlMs = OPEN_METEO.airTtlMs, timeo
   /**
    * Build the air report for a validated location.
    * @param {{city?: string, lat?: number, lon?: number, label?: string}} location
+   * @param {string} [lang='en'] language for the place name
    * @returns {Promise<object>}
    */
-  async function getReport(location) {
-    const place = location.city
-      ? await geocode(location.city)
-      : {
-          name: location.label || DEFAULT_PLACE_NAME,
-          admin1: '',
-          country: '',
-          countryCode: '',
-          lat: /** @type {number} */ (location.lat),
-          lon: /** @type {number} */ (location.lon),
-        };
-    const data = await airQuality(place.lat, place.lon);
-    return buildReport(place, data);
+  async function getReport(location, lang = 'en') {
+    const place = location.city ? await geocode(location.city, lang) : coordinatePlace(location);
+    return buildReport(place, await airQuality(place.lat, place.lon));
   }
 
   return { geocode, airQuality, getReport, _caches: { airCache, geoCache } };
 }
 
-module.exports = { createAirClient, buildReport, UpstreamError, GEO_URL, AIR_URL, DEFAULT_PLACE_NAME };
+module.exports = { createAirClient, buildReport, coordinatePlace, UpstreamError, GEO_URL, AIR_URL, DEFAULT_PLACE_NAME };

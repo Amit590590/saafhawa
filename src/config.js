@@ -30,8 +30,11 @@ const STATIC_MAX_AGE = '1h';
 
 /** Gemini request settings per endpoint. */
 const GEMINI = Object.freeze({
-  apiBase: 'https://generativelanguage.googleapis.com/v1beta/models',
+  /** Gemini Developer API version used by the Google Gen AI SDK (supports responseSchema + thinkingLevel). */
+  apiVersion: 'v1beta',
   timeoutMs: 25000,
+  /** One attempt only: a retry would not fit in the 30 s serverless budget; we fall back instead. */
+  retryAttempts: 1,
   defaultTemperature: 0.4,
   defaultMaxOutputTokens: 8192,
   plan: Object.freeze({ temperature: 0.4 }),
@@ -69,7 +72,8 @@ const CSP_DIRECTIVES = Object.freeze({
   'frame-ancestors': ["'none'"],
 });
 
-const PERMISSIONS_POLICY = 'geolocation=(self), camera=(), microphone=()';
+/** Browser features the app may use: geolocation on our own origin only, nothing else. */
+const PERMISSIONS_POLICY = 'geolocation=(self), camera=(), microphone=(), payment=(), usb=()';
 
 /** User-facing API error messages (kept generic: never leak internals). */
 const MESSAGES = Object.freeze({
@@ -77,6 +81,7 @@ const MESSAGES = Object.freeze({
   aiLimit: 'AI request limit reached, try again in a few minutes.',
   cityNotFound: 'City not found. Try a nearby larger city.',
   airUnavailable: 'Air quality data is temporarily unavailable.',
+  invalidRequest: 'Invalid request',
   notFound: 'Not found',
   invalidJson: 'Invalid JSON body',
   bodyTooLarge: 'Request body too large',

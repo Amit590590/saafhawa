@@ -21,6 +21,7 @@
     "check": "npm run lint && npm run format:check && npm run typecheck && npm test"
   },
   "dependencies": {
+    "@google/genai": "^3.6.1",
     "compression": "^1.7.5",
     "express": "^4.21.2",
     "express-rate-limit": "^7.5.0",

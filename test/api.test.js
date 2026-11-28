@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createApp } = require('../src/app');
-const { makeFetch, planFixture, geminiResponse, silentLogger } = require('./helpers');
+const { makeFetch, planFixture, geminiResponse, headerOf, silentLogger } = require('./helpers');
 
 /** Start the app on an ephemeral port with mocked upstreams; returns base URL + helpers. */
 async function start(opts = {}) {
@@ -94,7 +94,7 @@ test('POST /api/plan returns the Gemini structured plan, grounded on live AQI', 
   assert.match(promptText, /Respiratory condition .*: yes/);
   assert.equal(sentPrompt.generationConfig.responseMimeType, 'application/json');
   const geminiCall = s.fetchImpl.calls.find((c) => c.url.includes('generativelanguage'));
-  assert.equal(geminiCall.init.headers['x-goog-api-key'], 'fake-test-key');
+  assert.equal(headerOf(geminiCall.init, 'x-goog-api-key'), 'fake-test-key');
 });
 
 test('POST /api/plan falls back to rule-based plan when Gemini fails', async (t) => {

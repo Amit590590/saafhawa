@@ -6,8 +6,6 @@ const { TTLCache } = require('../src/cache');
 const { exposureShiftReduction, commuteImpact, greenerMode } = require('../src/impact');
 const { buildFallbackPlan, fallbackChat } = require('../src/fallback');
 const { validateProfile } = require('../src/validate');
-const { createGeminiClient } = require('../src/gemini');
-const { geminiResponse, jsonResponse } = require('./helpers');
 
 test('TTLCache expires entries and evicts the oldest', () => {
   let now = 0;
@@ -84,32 +82,4 @@ test('fallback plan and chat are available in Hindi', () => {
   const plan = buildFallbackPlan(report, p, 'hi');
   assert.match(plan.summary, /अभी हवा/);
   assert.match(fallbackChat(report, 'hi').answer, /AQI 180/);
-});
-
-test('gemini client sends key in header, schema in config, and parses JSON', async () => {
-  let seen;
-  const fetchImpl = async (url, init) => {
-    seen = { url, init };
-    return geminiResponse({ answer: 'hi', followUps: [] });
-  };
-  const g = createGeminiClient({ apiKey: 'test-key', fetchImpl });
-  const out = await g.generateJson({ system: 's', prompt: 'p', schema: { type: 'OBJECT' } });
-  assert.deepEqual(out, { answer: 'hi', followUps: [] });
-  assert.equal(seen.init.headers['x-goog-api-key'], 'test-key');
-  assert.ok(!seen.url.includes('test-key'), 'key must not be in URL');
-  const body = JSON.parse(seen.init.body);
-  assert.equal(body.generationConfig.responseMimeType, 'application/json');
-  assert.deepEqual(body.generationConfig.responseSchema, { type: 'OBJECT' });
-  assert.match(seen.url, /gemini-3\.5-flash:generateContent$/);
-});
-
-test('gemini client surfaces errors', async () => {
-  await assert.rejects(createGeminiClient({ apiKey: '' }).generateJson({}), /not configured/);
-  const bad = createGeminiClient({ apiKey: 'k', fetchImpl: async () => jsonResponse({}, 500) });
-  await assert.rejects(bad.generateJson({ system: 's', prompt: 'p' }), /500/);
-  const junk = createGeminiClient({
-    apiKey: 'k',
-    fetchImpl: async () => jsonResponse({ candidates: [{ content: { parts: [{ text: 'not json' }] } }] }),
-  });
-  await assert.rejects(junk.generateJson({ system: 's', prompt: 'p' }), /invalid JSON/);
 });

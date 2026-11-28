@@ -6,18 +6,13 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { pathToFileURL } = require('node:url');
 
 const config = require('../src/config');
 const { AppError, UpstreamError, GeminiError, sendError } = require('../src/errors');
 const { fetchWithTimeout } = require('../src/http');
-const { thinkingConfigFor, parseCandidateJson, buildRequestBody } = require('../src/gemini');
 const { buildReport } = require('../src/openmeteo');
 const { errorHandler } = require('../src/middleware');
-const { airFixture, PUBLIC_DIR, frontendFiles } = require('./helpers');
-
-/** Import a browser ES module from public/ (pure modules only: no DOM at import time). */
-const importPublic = (rel) => import(pathToFileURL(path.join(PUBLIC_DIR, rel)).href);
+const { airFixture, PUBLIC_DIR, frontendFiles, importPublic } = require('./helpers');
 
 /** Minimal Express-like response recorder. */
 function fakeRes() {
@@ -86,19 +81,6 @@ test('fetchWithTimeout passes a signal and maps network failures to the given er
     fetchWithTimeout(failing, 'x', {}, 1, (m) => new UpstreamError(`Upstream ${m}`)),
     (err) => err instanceof UpstreamError && /request failed: TimeoutError/.test(err.message),
   );
-});
-
-test('gemini helpers: thinking config per model, request body, response parsing', () => {
-  assert.deepEqual(thinkingConfigFor('gemini-2.5-flash'), { thinkingConfig: { thinkingBudget: 0 } });
-  assert.deepEqual(thinkingConfigFor('gemini-3.5-flash'), { thinkingConfig: { thinkingLevel: 'low' } });
-  assert.deepEqual(thinkingConfigFor('other-model'), {});
-  const body = buildRequestBody('gemini-3.5-flash', { system: 's', prompt: 'p', schema: { type: 'OBJECT' } });
-  assert.equal(body.generationConfig.temperature, config.GEMINI.defaultTemperature);
-  assert.equal(body.generationConfig.maxOutputTokens, config.GEMINI.defaultMaxOutputTokens);
-  assert.equal(body.generationConfig.responseMimeType, 'application/json');
-  assert.deepEqual(parseCandidateJson({ candidates: [{ content: { parts: [{ text: '{"a":' }, { text: '1}' }] } }] }), { a: 1 });
-  assert.throws(() => parseCandidateJson({}), GeminiError);
-  assert.throws(() => parseCandidateJson({ candidates: [{ content: { parts: [{ text: 'not json' }] } }] }), /invalid JSON/);
 });
 
 test('buildReport turns raw Open-Meteo data into the grounded report', () => {

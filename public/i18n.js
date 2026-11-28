@@ -78,6 +78,12 @@ export const STRINGS = {
     naqi: 'India NAQI (PM2.5-based, approx.)',
     avg: 'avg AQI',
     tomorrow: 'tomorrow',
+    suggestionsLabel: 'Suggested questions',
+    starters: [
+      'Is it safe for kids to play outside today?',
+      'Which mask should my family use?',
+      'How can I clean the air at home cheaply?',
+    ],
     chartSummary: (min, max, best, worst) =>
       `Over the next 24 hours US AQI ranges from ${min} to ${max}. Best window ${best}, worst window ${worst}.`,
   },
@@ -157,6 +163,8 @@ export const STRINGS = {
     naqi: 'भारत NAQI (PM2.5 आधारित, अनुमानित)',
     avg: 'औसत AQI',
     tomorrow: 'कल',
+    suggestionsLabel: 'सुझाए गए सवाल',
+    starters: ['क्या आज बच्चे बाहर खेल सकते हैं?', 'परिवार के लिए कौन-सा मास्क सही है?', 'घर की हवा सस्ते में कैसे साफ़ करें?'],
     chartSummary: (min, max, best, worst) => `अगले 24 घंटों में US AQI ${min} से ${max} तक रहेगा। सबसे अच्छा समय ${best}, सबसे खराब ${worst}।`,
   },
 };

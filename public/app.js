@@ -14,7 +14,7 @@ import { readProfile } from './js/profile.js';
 import { save, restore } from './js/storage.js';
 import { renderAir } from './js/render-air.js';
 import { renderPlan, renderPlanLoading, renderPlanError } from './js/render-plan.js';
-import { ask, resetChat } from './js/chat.js';
+import { ask, resetChat, showStarters } from './js/chat.js';
 
 /**
  * Message from an unknown thrown value.
@@ -70,7 +70,7 @@ async function analyse() {
   btn.disabled = true;
   setStatus(t('loadingAir'));
   try {
-    state.report = await api(`/api/air?${airQuery(state.location || {})}`);
+    state.report = await api(`/api/air?${airQuery(state.location || {}, state.lang)}`);
     state.plans = {};
     resetChat();
     renderAir(state.report);
@@ -138,12 +138,32 @@ function onUseLocation(form) {
   );
 }
 
-/** @returns {void} */
-function onToggleLanguage() {
+/**
+ * Re-fetch the air report so the place name is in the current language (served from the
+ * server cache, so this is cheap). Keeps the existing report if the refresh fails.
+ * @returns {Promise<void>}
+ */
+async function relocaliseReport() {
+  try {
+    state.report = await api(`/api/air?${airQuery(state.location || {}, state.lang)}`);
+    renderAir(state.report);
+  } catch {
+    /* keep the report already on screen */
+  }
+}
+
+/**
+ * Switch English <-> Hindi: static text, place name, chat suggestions and the plan.
+ * @returns {Promise<void>}
+ */
+async function onToggleLanguage() {
   state.lang = state.lang === 'en' ? 'hi' : 'en';
   refreshLanguage();
   save();
-  if (state.report) loadPlan();
+  if (!state.report) return;
+  showStarters();
+  await relocaliseReport();
+  await loadPlan();
 }
 
 /** @returns {void} */

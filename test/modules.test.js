@@ -123,8 +123,8 @@ test('frontend format helpers (pure ES module)', async () => {
   assert.equal(f.windowText(null, t), '—');
   assert.equal(f.placeLabel({ name: 'Bhopal', admin1: 'MP', country: 'India' }, 'Mine'), 'Bhopal, MP, India');
   assert.equal(f.placeLabel({ name: 'Your location' }, 'Mine'), 'Mine');
-  assert.equal(f.airQuery({ city: 'New Delhi' }), 'city=New%20Delhi');
-  assert.equal(f.airQuery({ lat: 23.25, lon: 77.4 }), 'lat=23.25&lon=77.4');
+  assert.equal(f.airQuery({ city: 'New Delhi' }), 'city=New%20Delhi&lang=en');
+  assert.equal(f.airQuery({ lat: 23.25, lon: 77.4 }, 'hi'), 'lat=23.25&lon=77.4&lang=hi');
   assert.equal(f.roundCoord(23.25678), 23.26);
   assert.equal(f.barHeightPct(100, 200, 4), 50);
   assert.equal(f.barHeightPct(1, 200, 4), 4);

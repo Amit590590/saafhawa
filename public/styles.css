@@ -92,6 +92,10 @@ p {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
+/* On the dark-green header a white ring keeps the focus indicator above 3:1 contrast. */
+.site-header :focus-visible {
+  outline-color: #fff;
+}
 
 .site-header {
   background: var(--brand);
@@ -537,8 +541,18 @@ td {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  *::before,
+  *::after {
     animation: none !important;
+    transition: none !important;
     scroll-behavior: auto !important;
+  }
+}
+
+@media (forced-colors: active) {
+  .bar,
+  .aqi-badge {
+    forced-color-adjust: none;
   }
 }

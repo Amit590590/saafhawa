@@ -5,17 +5,17 @@
 import { HISTORY_TURNS } from './config.js';
 import { $, el, setStatus } from './dom.js';
 import { api } from './api.js';
-import { state, t } from './state.js';
+import { state, strings, t } from './state.js';
 
 /**
- * Append a chat bubble.
+ * Append a chat bubble, marked with the language it is written in.
  * @param {'user' | 'assistant'} role
  * @param {string} text
- * @param {string} [lang] language of the text, when known
+ * @param {string} [lang] language of the text (defaults to the current UI language)
  * @returns {void}
  */
-function addMessage(role, text, lang) {
-  const msg = el('div', { cls: `msg msg-${role}`, attrs: lang ? { lang } : {} }, [
+function addMessage(role, text, lang = state.lang) {
+  const msg = el('div', { cls: `msg msg-${role}`, attrs: { lang } }, [
     el('span', { cls: 'who', text: role === 'user' ? t('you') : t('bot') }),
     el('p', { text }),
   ]);
@@ -29,7 +29,10 @@ function addMessage(role, text, lang) {
  * @returns {void}
  */
 function renderSuggestions(questions) {
-  $('suggestions').replaceChildren(
+  const box = $('suggestions');
+  box.setAttribute('aria-label', t('suggestionsLabel'));
+  box.setAttribute('lang', state.lang);
+  box.replaceChildren(
     ...questions.map((q) => {
       const chip = el('button', { cls: 'chip', text: q, attrs: { type: 'button' } });
       chip.addEventListener('click', () => ask(q));
@@ -39,13 +42,33 @@ function renderSuggestions(questions) {
 }
 
 /**
+ * Show starter questions in the current language (also replaces follow-ups after a language switch).
+ * @returns {void}
+ */
+export function showStarters() {
+  renderSuggestions(strings().starters || []);
+}
+
+/**
  * Clear the conversation (used when a new location is analysed).
  * @returns {void}
  */
 export function resetChat() {
   state.history = [];
   $('chatLog').replaceChildren();
-  $('suggestions').replaceChildren();
+  showStarters();
+}
+
+/**
+ * Lock the chat while a request is in flight and announce it to assistive tech.
+ * @param {boolean} busy
+ * @returns {void}
+ */
+function setChatBusy(busy) {
+  const input = /** @type {HTMLInputElement} */ ($('chatInput'));
+  input.disabled = busy;
+  $('chatLog').setAttribute('aria-busy', String(busy));
+  if (!busy) input.focus();
 }
 
 /**
@@ -66,15 +89,14 @@ function remember(question, answer) {
  */
 export async function ask(message) {
   addMessage('user', message);
-  const input = /** @type {HTMLInputElement} */ ($('chatInput'));
-  input.value = '';
-  input.disabled = true;
+  /** @type {HTMLInputElement} */ ($('chatInput')).value = '';
+  setChatBusy(true);
   setStatus(t('thinking'));
   try {
     const { location, profile, lang, history } = state;
     const res = await api('/api/chat', { location, profile, lang, message, history });
     remember(message, res.answer);
-    addMessage('assistant', res.answer, state.lang);
+    addMessage('assistant', res.answer, res.lang || state.lang);
     renderSuggestions(res.followUps || []);
     setStatus('');
   } catch (err) {
@@ -82,7 +104,6 @@ export async function ask(message) {
     addMessage('assistant', msg);
     setStatus(msg, true);
   } finally {
-    input.disabled = false;
-    input.focus();
+    setChatBusy(false);
   }
 }

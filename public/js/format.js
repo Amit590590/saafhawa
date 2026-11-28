@@ -55,12 +55,14 @@ export function placeLabel(place, myLocationLabel) {
 }
 
 /**
- * Query string for /api/air from a location.
+ * Query string for /api/air from a location; the place name comes back in `lang`.
  * @param {{city?: string, lat?: number, lon?: number}} location
+ * @param {string} [lang='en']
  * @returns {string}
  */
-export function airQuery(location) {
-  return location.city ? `city=${encodeURIComponent(location.city)}` : `lat=${location.lat}&lon=${location.lon}`;
+export function airQuery(location, lang = 'en') {
+  const where = location.city ? `city=${encodeURIComponent(location.city)}` : `lat=${location.lat}&lon=${location.lon}`;
+  return `${where}&lang=${encodeURIComponent(lang)}`;
 }
 
 /**

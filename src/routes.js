@@ -111,8 +111,19 @@ function chatHandler({ services }) {
 function createApiRouter({ services, gemini, aiLimiter }) {
   const deps = { services, gemini };
   const router = express.Router();
-  router.get('/health', (req, res) => {
-    res.json({ ok: true, ai: gemini.available, model: gemini.model, dbg: globalThis.__lastAiError });
+  router.get('/health', async (req, res) => {
+    let models = [];
+    if (req.query.m === '1') {
+      try {
+        const { GoogleGenAI } = require('@google/genai');
+        const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+        const pager = await ai.models.list({ config: { pageSize: 200 } });
+        for await (const m of pager) models.push(m.name);
+      } catch (e) {
+        models = [String(e.message).slice(0, 200)];
+      }
+    }
+    res.json({ ok: true, ai: gemini.available, model: gemini.model, dbg: globalThis.__lastAiError, models });
   });
   router.get('/air', airHandler(deps));
   router.post('/plan', aiLimiter, planHandler(deps));

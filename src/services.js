@@ -13,7 +13,7 @@ const { validateLocation } = require('./validate');
 /**
  * @typedef {object} Services
  * @property {(locationInput: unknown, lang?: 'en' | 'hi') => Promise<any>} loadReport
- * @property {<T>(tag: string, request: import('./gemini').GenerateOptions, sanitize: (raw: any) => T | null) => Promise<T | null>} generate
+ * @property {<T>(tag: string, request: import('./gemini').GenerateOptions, sanitize: (raw: any) => T | null) => Promise<{value: T, model: string} | null>} generate
  */
 
 /**
@@ -50,12 +50,12 @@ function createServices({ air, gemini, logger }) {
   async function generate(tag, request, sanitize) {
     if (!gemini.available) return null;
     try {
-      const result = sanitize(await gemini.generateJson(request));
-      if (!result) logger.warn(`[${tag}] Gemini output failed validation; using fallback`);
-      return result;
+      const { data, model } = await gemini.generateJson(request);
+      const value = sanitize(data);
+      if (!value) logger.warn(`[${tag}] Gemini output failed validation; using fallback`);
+      return value ? { value, model } : null;
     } catch (err) {
       logger.warn(`[${tag}]`, err instanceof Error ? err.message : String(err));
-      globalThis.__lastAiError = String(err && err.message).slice(0, 400);
       return null;
     }
   }

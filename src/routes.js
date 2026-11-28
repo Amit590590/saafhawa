@@ -73,17 +73,14 @@ function airHandler({ services }) {
  * @param {RouteDeps} deps
  * @returns {RequestHandler}
  */
-function planHandler({ services, gemini }) {
+function planHandler({ services }) {
   return asyncRoute(async (req, res) => {
     const profile = requireValid(validateProfile(req.body?.profile));
     const lang = validateLang(req.body?.lang);
     const report = await services.loadReport(req.body?.location, lang);
-    const plan = await services.generate('plan', planRequest(report, profile, lang), sanitizePlan);
-    res.json(
-      plan
-        ? { source: 'gemini', model: gemini.model, lang, plan }
-        : { source: 'fallback', lang, plan: buildFallbackPlan(report, profile, lang) },
-    );
+    const ai = await services.generate('plan', planRequest(report, profile, lang), sanitizePlan);
+    if (ai) res.json({ source: 'gemini', model: ai.model, lang, plan: ai.value });
+    else res.json({ source: 'fallback', lang, plan: buildFallbackPlan(report, profile, lang) });
   });
 }
 
@@ -98,8 +95,9 @@ function chatHandler({ services }) {
     const profile = requireValid(validateProfile(req.body?.profile));
     const lang = validateLang(req.body?.lang);
     const report = await services.loadReport(req.body?.location, lang);
-    const reply = await services.generate('chat', chatRequest(report, profile, chat, lang), sanitizeChat);
-    res.json(reply ? { source: 'gemini', lang, ...reply } : { source: 'fallback', lang, ...fallbackChat(report, lang) });
+    const ai = await services.generate('chat', chatRequest(report, profile, chat, lang), sanitizeChat);
+    if (ai) res.json({ source: 'gemini', model: ai.model, lang, ...ai.value });
+    else res.json({ source: 'fallback', lang, ...fallbackChat(report, lang) });
   });
 }
 
@@ -111,39 +109,8 @@ function chatHandler({ services }) {
 function createApiRouter({ services, gemini, aiLimiter }) {
   const deps = { services, gemini };
   const router = express.Router();
-  router.get('/health', async (req, res) => {
-    let models = [];
-    if (req.query.m === '1') {
-      try {
-        const { GoogleGenAI } = require('@google/genai');
-        const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-        const pager = await ai.models.list({ config: { pageSize: 200 } });
-        for await (const m of pager) models.push(m.name);
-      } catch (e) {
-        models = [String(e.message).slice(0, 200)];
-      }
-    }
-    if (req.query.m === '2') {
-      const { GoogleGenAI } = require('@google/genai');
-      const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, httpOptions: { apiVersion: 'v1beta', retryOptions: { attempts: 1 } } });
-      const names = ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.6-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
-      models = await Promise.all(
-        names.map(async (model) => {
-          const t0 = Date.now();
-          try {
-            const r = await ai.models.generateContent({
-              model,
-              contents: 'Reply with JSON {"ok":true}',
-              config: { responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: { ok: { type: 'BOOLEAN' } } }, abortSignal: AbortSignal.timeout(15000) },
-            });
-            return `${model}: OK ${Date.now() - t0}ms ${String(r.text).slice(0, 30)}`;
-          } catch (e) {
-            return `${model}: ERR ${Date.now() - t0}ms ${String(e.message).slice(0, 90)}`;
-          }
-        }),
-      );
-    }
-    res.json({ ok: true, ai: gemini.available, model: gemini.model, dbg: globalThis.__lastAiError, models });
+  router.get('/health', (req, res) => {
+    res.json({ ok: true, ai: gemini.available, model: gemini.model, models: gemini.models });
   });
   router.get('/air', airHandler(deps));
   router.post('/plan', aiLimiter, planHandler(deps));

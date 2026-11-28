@@ -41,9 +41,13 @@ class UpstreamError extends AppError {
 
 /** The Gemini API failed, timed out, or returned unusable output. */
 class GeminiError extends AppError {
-  /** @param {string} message */
-  constructor(message) {
+  /**
+   * @param {string} message
+   * @param {number} [upstreamStatus] HTTP status the Gemini API answered with, when it answered
+   */
+  constructor(message, upstreamStatus = undefined) {
     super(message, 502);
+    this.upstreamStatus = upstreamStatus;
   }
 }
 

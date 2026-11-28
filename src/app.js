@@ -5,7 +5,7 @@ const path = require('node:path');
 const express = require('express');
 const compression = require('compression');
 
-const { DEFAULT_MODEL, RATE_LIMITS, JSON_BODY_LIMIT, STATIC_MAX_AGE, MESSAGES } = require('./config');
+const { DEFAULT_MODEL, DEFAULT_FALLBACK_MODEL, RATE_LIMITS, JSON_BODY_LIMIT, STATIC_MAX_AGE, MESSAGES } = require('./config');
 const { securityHeaders, createLimiter, noStore, apiNotFound, errorHandler } = require('./middleware');
 const { createAirClient } = require('./openmeteo');
 const { createGeminiClient } = require('./gemini');
@@ -19,6 +19,7 @@ const PUBLIC_DIR = path.join(__dirname, '..', 'public');
  * @property {import('./http').FetchLike} [fetchImpl] fetch used for all upstream calls (Open-Meteo and the Gemini SDK)
  * @property {string} [apiKey] Gemini API key (defaults to env GEMINI_API_KEY)
  * @property {string} [model] Gemini model (defaults to env GEMINI_MODEL or DEFAULT_MODEL)
+ * @property {string} [fallbackModel] model tried when the primary fails (env GEMINI_FALLBACK_MODEL; '' disables)
  * @property {Partial<typeof RATE_LIMITS>} [limits] rate limits per IP
  * @property {Pick<Console, 'warn' | 'error'>} [logger]
  * @property {ReturnType<typeof createAirClient>} [airClient] injectable Open-Meteo client
@@ -38,6 +39,7 @@ function createClients(opts) {
     createGeminiClient({
       apiKey: opts.apiKey ?? process.env.GEMINI_API_KEY,
       model: opts.model || process.env.GEMINI_MODEL || DEFAULT_MODEL,
+      fallbackModel: opts.fallbackModel ?? process.env.GEMINI_FALLBACK_MODEL ?? DEFAULT_FALLBACK_MODEL,
       fetchImpl,
     });
   return { air, gemini };

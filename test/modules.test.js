@@ -164,3 +164,30 @@ test('no console.log in production server or frontend code', () => {
   const files = [...fs.readdirSync(srcDir).map((f) => path.join(srcDir, f)), ...frontendFiles()];
   for (const file of files) assert.ok(!/console\.log\(/.test(fs.readFileSync(file, 'utf8')), file);
 });
+
+test('Hindi UI strings cover every English key with the same shape', async () => {
+  const { STRINGS } = await importPublic('i18n.js');
+  for (const [key, en] of Object.entries(STRINGS.en)) {
+    const hi = STRINGS.hi[key];
+    assert.equal(typeof hi, typeof en, `hi.${key}`);
+    if (Array.isArray(en)) assert.equal(hi.length, en.length, `hi.${key} length`);
+  }
+  assert.equal(STRINGS.hi.starters.length, 3);
+  assert.match(STRINGS.hi.chartSummary(1, 2, 'a', 'b'), /US AQI 1 से 2/);
+});
+
+test('index.html is accessible by construction: lang, skip link, labels, live regions', () => {
+  const html = fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf8');
+  assert.match(html, /<html lang="en">/);
+  assert.match(html, /<a class="skip-link" href="#main"/);
+  assert.match(html, /<main id="main"/);
+  assert.match(html, /id="status" class="status" role="status" aria-live="polite"/);
+  assert.match(html, /role="log" aria-live="polite"/);
+  assert.match(html, /<table>[\s\S]*<caption/);
+  for (const [, id] of html.matchAll(/<(?:input|select)[^>]*\bid="([^"]+)"/g)) {
+    assert.match(html, new RegExp(`<label[^>]*for="${id}"`), `input #${id} has a label`);
+  }
+  const css = fs.readFileSync(path.join(PUBLIC_DIR, 'styles.css'), 'utf8');
+  assert.match(css, /:focus-visible/);
+  assert.match(css, /prefers-reduced-motion: reduce/);
+});

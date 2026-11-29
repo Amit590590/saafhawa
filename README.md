@@ -32,7 +32,7 @@ Express app (Node 20+)  ── helmet CSP · rate limits · 8 KB JSON cap · val
    ├─ src/aqi.js        → EPA bands, India NAQI, 24h slice, best/worst windows
    ├─ src/impact.js     → deterministic impact maths (exposure shift %, commute CO₂e)
    ├─ src/prompt.js     → system instruction, grounded prompts, response schemas, output sanitiser
-   ├─ src/gemini.js     → Gemini REST client (key in header, server-side only)
+   ├─ src/gemini.js     → Gemini client on the official Google Gen AI SDK (@google/genai), server-side only
    └─ src/fallback.js   → bilingual rule-based plan/chat when AI is unavailable
 ```
 
@@ -49,7 +49,7 @@ Design choices that keep the code maintainable:
 
 ## Gen AI usage (Google Gemini)
 
-- **Model:** `gemini-3.5-flash` by default (override with `GEMINI_MODEL`), called via the Generative Language REST API **from the server only**.
+- **Model:** `gemini-3.5-flash` by default (override with `GEMINI_MODEL`), with `gemini-3.5-flash-lite` as an automatic backup when the primary is overloaded (`GEMINI_FALLBACK_MODEL`). Called through the official **Google Gen AI SDK (`@google/genai`)** **from the server only**.
 - **Where:**
   1. `POST /api/plan` builds the personalised plan. The prompt holds the live AQI, the 3-hourly forecast, the best/worst windows, the household profile, and a block of **pre-computed impact facts** (exposure-shift %, commute emissions, reference filtration and emission factors), so the model's impact claims rest on the same numbers the UI shows.
   2. `POST /api/chat` answers follow-up questions, grounded on the same context plus the last 6 turns.
@@ -123,14 +123,20 @@ npm test            # node:test, no test framework dependency
 npm run test:coverage
 ```
 
-There are 53 tests across six files. Gemini and Open-Meteo are mocked with a URL-routed `fetch` stub, so tests run offline:
+There are 82 tests across eight files. Gemini (an injectable SDK client) and Open-Meteo are mocked, so tests run offline:
 
 - `test/aqi.test.js`: EPA band boundaries, rounding, WCAG contrast of every band, NAQI breakpoints, forecast slicing, best/worst windows.
 - `test/validate.test.js`: city allow-list (English + Devanagari), injection payloads, coordinates, profile ranges/enums/defaults, chat history limits.
 - `test/prompt.test.js`: prompts include live AQI, windows, profile and computed impact facts; Hindi instruction; user text fenced; schemas require `impact`; output sanitiser.
 - `test/core.test.js`: TTL cache expiry, eviction and request coalescing; impact maths; bilingual fallback; Gemini client (key in header, not URL; schema sent; error paths).
 - `test/api.test.js`: real HTTP against the app: `/api/air`, caching, 400/404/413/502 mapping, `/api/plan` Gemini path + fallback paths, `/api/chat`, CSP and security headers, rate limiting (429), no `innerHTML` in any frontend module.
+- `test/routes.test.js`: route-level integration tests for plan, chat and air, including Hindi responses and model fallback.
+- `test/security.test.js`: hardened headers, `vercel.json` parity, API key never echoed, no tracked secrets, nothing like `package.json` served, oversized/malicious input rejection, prompt-injection fencing.
 - `test/modules.test.js`: config and CSP parity with `vercel.json`, error hierarchy, `fetchWithTimeout`, Gemini request/response helpers, report building, error middleware, frontend `format.js`/`config.js` helpers, and that every `index.html` asset and ES-module import resolves.
+
+## Security
+
+See [SECURITY.md](SECURITY.md) for the security policy and how to report a vulnerability.
 
 ## Screenshots
 

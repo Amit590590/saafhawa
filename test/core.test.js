@@ -83,3 +83,31 @@ test('fallback plan and chat are available in Hindi', () => {
   assert.match(plan.summary, /अभी हवा/);
   assert.match(fallbackChat(report, 'hi').answer, /AQI 180/);
 });
+
+test('fallback plan without forecast windows uses safe defaults and adapts to the household', () => {
+  const noWindows = { current: { usAqi: null, band: null }, best: null, worst: null };
+  const wfh = validateProfile({ workFromHome: true, adults: 1 }).value;
+  const plan = buildFallbackPlan(noWindows, wfh, 'en');
+  assert.match(plan.summary, /US AQI 0 \(—\)/);
+  assert.match(plan.summary, /14:00–16:00/);
+  assert.deepEqual(plan.healthAlerts, []);
+  assert.ok(!plan.sustainableAlternatives.some((s) => /Switch/.test(s.title)), 'no commute switch when working from home');
+  assert.deepEqual(
+    plan.routine.map((r) => r.time),
+    [...plan.routine.map((r) => r.time)].sort(),
+  );
+  const cyclist = validateProfile({ commuteMode: 'cycle', commuteKm: 5 }).value;
+  assert.ok(!buildFallbackPlan(report, cyclist).sustainableAlternatives.some((s) => /Switch/.test(s.title)));
+  assert.deepEqual(fallbackChat(noWindows, 'en').followUps, []);
+  assert.doesNotMatch(fallbackChat(noWindows, 'en').answer, /cleanest window/);
+});
+
+test('Hindi fallback localises every field, including commute and fuel advice', () => {
+  const p = validateProfile({ commuteMode: 'two_wheeler', commuteKm: 6, cookingFuel: 'kerosene', pregnant: true }).value;
+  const plan = buildFallbackPlan(report, p, 'hi');
+  const text = JSON.stringify(plan);
+  assert.match(text, /दोपहिया की जगह साइकिल/);
+  assert.match(text, /उज्ज्वला/);
+  assert.ok(plan.healthAlerts.length === 1 && /N95/.test(plan.healthAlerts[0]));
+  assert.doesNotMatch(text, /Switch|Avoid outdoor/);
+});
